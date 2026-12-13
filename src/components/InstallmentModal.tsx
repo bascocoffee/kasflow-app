@@ -1,0 +1,274 @@
+"use client";
+
+import { useState } from "react";
+import { CheckCircle2, History, X } from "lucide-react";
+import {
+  ACCOUNT_LABELS,
+  type AccountType,
+  type Debt,
+} from "@/types/finance";
+import { formatIDR, formatShortDate, getTodayISO } from "@/lib/format";
+
+export interface InstallmentInput {
+  debt_id: string;
+  amount_paid: number;
+  payment_date: string;
+  notes: string;
+  recordInCashflow: boolean;
+  account: AccountType;
+}
+
+interface InstallmentModalProps {
+  debt: Debt | null;
+  onClose: () => void;
+  onSubmitPayment: (input: InstallmentInput) => Promise<void>;
+}
+
+export function InstallmentModal({
+  debt,
+  onClose,
+  onSubmitPayment,
+}: InstallmentModalProps) {
+  const [amountPaid, setAmountPaid] = useState("");
+  const [paymentDate, setPaymentDate] = useState(getTodayISO());
+  const [notes, setNotes] = useState("");
+  const [recordInCashflow, setRecordInCashflow] = useState(true);
+  const [account, setAccount] = useState<AccountType>("bank");
+  const [submitting, setSubmitting] = useState(false);
+
+  if (!debt) return null;
+
+  const paidSoFar = debt.initial_amount - debt.remaining_amount;
+  const progressPct = Math.min(
+    100,
+    Math.round((paidSoFar / debt.initial_amount) * 100)
+  );
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!debt) return;
+    const val = Number(amountPaid.replace(/\D/g, ""));
+    if (!val || val <= 0) return;
+
+    const cappedAmount = Math.min(val, debt.remaining_amount);
+    setSubmitting(true);
+    try {
+      await onSubmitPayment({
+        debt_id: debt.id,
+        amount_paid: cappedAmount,
+        payment_date: paymentDate,
+        notes: notes.trim(),
+        recordInCashflow,
+        account,
+      });
+      setAmountPaid("");
+      setNotes("");
+      onClose();
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 backdrop-blur-xs sm:items-center sm:p-4">
+      <div className="w-full max-w-[480px] rounded-t-3xl bg-white p-5 pb-7 shadow-2xl max-h-[92dvh] overflow-y-auto sm:max-w-lg sm:rounded-3xl sm:p-6">
+        <div className="mb-4 flex items-center justify-between">
+          <div>
+            <span
+              className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                debt.type === "payable"
+                  ? "bg-rose-100 text-rose-700"
+                  : "bg-emerald-100 text-emerald-700"
+              }`}
+            >
+              {debt.type === "payable" ? "Bayar Hutang" : "Terima Piutang"}
+            </span>
+            <h2 className="mt-1 text-base font-bold text-slate-900">
+              {debt.person_name}
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Progress Summary */}
+        <div className="mb-4 rounded-2xl bg-slate-50 p-3.5 border border-slate-200/80">
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>Sisa Tagihan</span>
+            <span>{progressPct}% Terbayar</span>
+          </div>
+          <p className="mt-0.5 text-xl font-extrabold text-slate-900">
+            {formatIDR(debt.remaining_amount)}
+          </p>
+          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+            <div
+              className="h-full rounded-full bg-emerald-500 transition-all"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+          <div className="mt-2 flex justify-between text-[11px] text-slate-500">
+            <span>Awal: {formatIDR(debt.initial_amount)}</span>
+            <span>Jatuh tempo: {formatShortDate(debt.due_date)}</span>
+          </div>
+        </div>
+
+        {debt.status !== "paid" ? (
+          <form onSubmit={handleSubmit} className="space-y-3.5">
+            <div>
+              <div className="mb-1 flex items-center justify-between">
+                <label className="text-xs font-semibold text-slate-700">
+                  Nominal Cicilan (Rp)
+                </label>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAmountPaid(
+                        String(Math.ceil(debt.remaining_amount / 2))
+                      )
+                    }
+                    className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-200"
+                  >
+                    50%
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAmountPaid(String(debt.remaining_amount))}
+                    className="rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-200"
+                  >
+                    Lunasi Semua
+                  </button>
+                </div>
+              </div>
+              <input
+                type="number"
+                inputMode="numeric"
+                required
+                min={1}
+                max={debt.remaining_amount}
+                value={amountPaid}
+                onChange={(e) => setAmountPaid(e.target.value)}
+                placeholder={`Maks. ${debt.remaining_amount}`}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-lg font-bold text-slate-900 outline-none focus:border-emerald-500 focus:bg-white"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Tanggal Bayar
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={paymentDate}
+                  onChange={(e) => setPaymentDate(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-emerald-500 focus:bg-white"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Catatan
+                </label>
+                <input
+                  type="text"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="cth. Transfer BCA"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-emerald-500 focus:bg-white"
+                />
+              </div>
+            </div>
+
+            {/* Auto-record to cashflow */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={recordInCashflow}
+                  onChange={(e) => setRecordInCashflow(e.target.checked)}
+                  className="h-4 w-4 rounded accent-emerald-600"
+                />
+                <span>
+                  Catat otomatis ke Arus Kas (
+                  {debt.type === "payable" ? "Pengeluaran" : "Pemasukan"})
+                </span>
+              </label>
+
+              {recordInCashflow && (
+                <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+                  {(["cash", "bank", "ewallet"] as AccountType[]).map((acc) => (
+                    <button
+                      key={acc}
+                      type="button"
+                      onClick={() => setAccount(acc)}
+                      className={`rounded-lg border py-1.5 text-[11px] font-semibold ${
+                        account === acc
+                          ? "border-emerald-500 bg-emerald-50 text-emerald-700"
+                          : "border-slate-200 bg-white text-slate-600"
+                      }`}
+                    >
+                      {ACCOUNT_LABELS[acc]}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full rounded-2xl bg-slate-900 py-3 text-sm font-bold text-white transition-colors hover:bg-slate-800 disabled:opacity-60"
+            >
+              {submitting ? "Memproses..." : "Simpan Pembayaran Cicilan"}
+            </button>
+          </form>
+        ) : (
+          <div className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-50 py-3 text-sm font-semibold text-emerald-700">
+            <CheckCircle2 className="h-5 w-5" />
+            <span>Tagihan ini sudah LUNAS</span>
+          </div>
+        )}
+
+        {/* Payment History */}
+        <div className="mt-5 border-t border-slate-100 pt-4">
+          <div className="mb-2.5 flex items-center gap-1.5 text-xs font-bold text-slate-700">
+            <History className="h-3.5 w-3.5 text-slate-400" />
+            <span>Riwayat Cicilan ({debt.debt_payments?.length || 0})</span>
+          </div>
+          {!debt.debt_payments || debt.debt_payments.length === 0 ? (
+            <p className="text-xs text-slate-400">
+              Belum ada pembayaran cicilan tercatat.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {debt.debt_payments.map((p) => (
+                <div
+                  key={p.id}
+                  className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs"
+                >
+                  <div>
+                    <p className="font-semibold text-slate-800">
+                      {formatShortDate(p.payment_date)}
+                    </p>
+                    {p.notes && (
+                      <p className="text-[11px] text-slate-500">{p.notes}</p>
+                    )}
+                  </div>
+                  <span className="font-bold text-emerald-600">
+                    +{formatIDR(p.amount_paid)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
