@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import {
+  AlertTriangle,
   CalendarClock,
   CheckCircle2,
   Pencil,
@@ -157,6 +158,16 @@ export function DebtsView({
             );
             const days = getDaysUntilDue(debt.due_date);
             const paidCount = debt.debt_payments?.length || 0;
+            const monthlyTarget = debt.monthly_installment
+              ? Number(debt.monthly_installment)
+              : 0;
+            const shortfallTotal =
+              monthlyTarget > 0 && debt.status !== "paid"
+                ? (debt.debt_payments || []).reduce((sum, p) => {
+                    const diff = monthlyTarget - Number(p.amount_paid);
+                    return diff > 0 ? sum + diff : sum;
+                  }, 0)
+                : 0;
 
             return (
               <div
@@ -256,6 +267,14 @@ export function DebtsView({
                         {pct}%
                       </span>
                     </div>
+                    {shortfallTotal > 0 && (
+                      <div className="col-span-2 flex items-center gap-1.5 rounded-lg bg-amber-100/80 px-2 py-1 text-[10px] font-bold text-amber-900">
+                        <AlertTriangle className="h-3 w-3 shrink-0 text-amber-600" />
+                        <span>
+                          Kurang bayar cicilan: {formatIDR(shortfallTotal)}
+                        </span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Progress Bar */}

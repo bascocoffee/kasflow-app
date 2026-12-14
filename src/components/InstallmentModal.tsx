@@ -1,7 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, CheckCircle2, History, Pencil, Trash2, X } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  History,
+  Pencil,
+  Trash2,
+  X,
+} from "lucide-react";
 import {
   ACCOUNT_LABELS,
   type AccountType,
@@ -74,6 +82,35 @@ export function InstallmentModal({
     Math.round((paidSoFar / debt.initial_amount) * 100)
   );
   const paidCount = debt.debt_payments?.length || 0;
+  const monthlyTarget = debt.monthly_installment
+    ? Number(debt.monthly_installment)
+    : 0;
+
+  // Hitung riwayat cicilan yang kurang dari cicilan per bulan (cicilan_perbulan - pembayaran)
+  const underpaidItems =
+    monthlyTarget > 0
+      ? orderedPayments
+          .map((p) => ({
+            ...p,
+            shortfall: Math.max(0, monthlyTarget - Number(p.amount_paid)),
+          }))
+          .filter((p) => p.shortfall > 0)
+      : [];
+
+  const totalShortfall = underpaidItems.reduce(
+    (sum, item) => sum + item.shortfall,
+    0
+  );
+
+  // Live check nominal yang sedang diketik user
+  const typedAmount = Number(amountPaid.replace(/\D/g, "")) || 0;
+  const liveShortfall =
+    monthlyTarget > 0 &&
+    typedAmount > 0 &&
+    typedAmount < monthlyTarget &&
+    typedAmount < debt.remaining_amount
+      ? monthlyTarget - typedAmount
+      : 0;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -188,6 +225,35 @@ export function InstallmentModal({
           </div>
         </div>
 
+        {/* Notifikasi Kekurangan dari Riwayat Cicilan */}
+        {debt.status !== "paid" && totalShortfall > 0 && (
+          <div className="mb-4 flex items-start justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <div>
+                <p className="font-bold">
+                  Kekurangan Cicilan: {formatIDR(totalShortfall)}
+                </p>
+                <p className="mt-0.5 text-[11px] text-amber-800">
+                  {underpaidItems.length} pembayaran masih di bawah cicilan
+                  bulanan ({formatIDR(monthlyTarget)}).
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                setAmountPaid(
+                  String(Math.min(totalShortfall, debt.remaining_amount))
+                )
+              }
+              className="shrink-0 rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700"
+            >
+              Isi Kurangnya
+            </button>
+          </div>
+        )}
+
         {debt.status !== "paid" ? (
           <form onSubmit={handleSubmit} className="space-y-3.5">
             <div>
@@ -245,6 +311,15 @@ export function InstallmentModal({
                 placeholder={`Maks. ${debt.remaining_amount}`}
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-lg font-bold text-slate-900 outline-none focus:border-emerald-500 focus:bg-white"
               />
+              {liveShortfall > 0 && (
+                <p className="mt-1.5 flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 border border-amber-200/80">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                  <span>
+                    Kurang {formatIDR(liveShortfall)} dari cicilan per bulan (
+                    {formatIDR(monthlyTarget)})
+                  </span>
+                </p>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -425,10 +500,20 @@ export function InstallmentModal({
                     className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs"
                   >
                     <div className="min-w-0 pr-2">
-                      <p className="font-semibold text-slate-800">
-                        Cicilan #{p.sequence} •{" "}
-                        {formatShortDate(p.payment_date)}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="font-semibold text-slate-800">
+                          Cicilan #{p.sequence} •{" "}
+                          {formatShortDate(p.payment_date)}
+                        </p>
+                        {monthlyTarget > 0 &&
+                          Number(p.amount_paid) < monthlyTarget && (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                              <AlertTriangle className="h-2.5 w-2.5" />
+                              Kurang{" "}
+                              {formatIDR(monthlyTarget - Number(p.amount_paid))}
+                            </span>
+                          )}
+                      </div>
                       {p.notes && (
                         <p className="truncate text-[11px] text-slate-500">
                           {p.notes}
