@@ -34,6 +34,8 @@ export interface Debt {
   person_name: string;
   initial_amount: number;
   remaining_amount: number;
+  total_installments?: number | null;
+  monthly_installment?: number | null;
   due_date: string; // YYYY-MM-DD
   status: DebtStatus;
   notes: string;

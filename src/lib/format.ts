@@ -100,6 +100,11 @@ export function exportReportToExcel(
     "Nama Pihak": d.person_name,
     "Nominal Awal (Rp)": Number(d.initial_amount),
     "Sisa (Rp)": Number(d.remaining_amount),
+    "Total Cicilan (x)": d.total_installments ?? "-",
+    "Cicilan/Bulan (Rp)": d.monthly_installment
+      ? Number(d.monthly_installment)
+      : "-",
+    "Sudah Dicicil (x)": d.debt_payments?.length || 0,
     "Jatuh Tempo": d.due_date,
     Status:
       d.status === "paid"

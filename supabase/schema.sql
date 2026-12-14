@@ -34,6 +34,8 @@ CREATE TABLE IF NOT EXISTS public.debts (
   person_name TEXT NOT NULL,
   initial_amount NUMERIC(15, 2) NOT NULL CHECK (initial_amount > 0),
   remaining_amount NUMERIC(15, 2) NOT NULL CHECK (remaining_amount >= 0),
+  total_installments INTEGER DEFAULT NULL CHECK (total_installments IS NULL OR total_installments > 0),
+  monthly_installment NUMERIC(15, 2) DEFAULT NULL CHECK (monthly_installment IS NULL OR monthly_installment > 0),
   due_date DATE NOT NULL,
   status TEXT NOT NULL DEFAULT 'unpaid' CHECK (status IN ('unpaid', 'partial', 'paid')),
   notes TEXT DEFAULT '',

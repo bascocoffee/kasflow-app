@@ -38,6 +38,9 @@ const DEBT_HEADERS = [
   "Nama Pihak",
   "Nominal Awal (Rp)",
   "Sisa (Rp)",
+  "Total Cicilan (x)",
+  "Cicilan/Bulan (Rp)",
+  "Sudah Dicicil (x)",
   "Jatuh Tempo",
   "Status",
   "Catatan",
@@ -111,12 +114,18 @@ function formatDebtRow(debt, syncedAt) {
     partial: "Cicilan",
     paid: "Lunas"
   };
+  const paidCount = Array.isArray(debt.debt_payments)
+    ? debt.debt_payments.length
+    : 0;
   return [
     debt.id,
     debt.type === "payable" ? "Hutang Saya" : "Piutang",
     debt.person_name,
     Number(debt.initial_amount),
     Number(debt.remaining_amount),
+    debt.total_installments || "",
+    debt.monthly_installment ? Number(debt.monthly_installment) : "",
+    paidCount,
     debt.due_date,
     statusMap[debt.status] || debt.status,
     debt.notes || "",

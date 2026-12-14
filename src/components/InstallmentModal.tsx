@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, History, X } from "lucide-react";
+import { CheckCircle2, History, Trash2, X } from "lucide-react";
 import {
   ACCOUNT_LABELS,
   type AccountType,
@@ -22,12 +22,14 @@ interface InstallmentModalProps {
   debt: Debt | null;
   onClose: () => void;
   onSubmitPayment: (input: InstallmentInput) => Promise<void>;
+  onDeletePayment: (debtId: string, paymentId: string) => Promise<void>;
 }
 
 export function InstallmentModal({
   debt,
   onClose,
   onSubmitPayment,
+  onDeletePayment,
 }: InstallmentModalProps) {
   const [amountPaid, setAmountPaid] = useState("");
   const [paymentDate, setPaymentDate] = useState(getTodayISO());
@@ -38,11 +40,12 @@ export function InstallmentModal({
 
   if (!debt) return null;
 
-  const paidSoFar = debt.initial_amount - debt.remaining_amount;
+  const paidSoFar = Math.max(0, debt.initial_amount - debt.remaining_amount);
   const progressPct = Math.min(
     100,
     Math.round((paidSoFar / debt.initial_amount) * 100)
   );
+  const paidCount = debt.debt_payments?.length || 0;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -97,10 +100,14 @@ export function InstallmentModal({
         </div>
 
         {/* Progress Summary */}
-        <div className="mb-4 rounded-2xl bg-slate-50 p-3.5 border border-slate-200/80">
+        <div className="mb-4 rounded-2xl border border-slate-200/80 bg-slate-50 p-3.5">
           <div className="flex items-center justify-between text-xs text-slate-500">
             <span>Sisa Tagihan</span>
-            <span>{progressPct}% Terbayar</span>
+            <span>
+              {debt.total_installments
+                ? `Cicilan ${paidCount}/${debt.total_installments}x (${progressPct}%)`
+                : `Sudah dicicil ${paidCount}x (${progressPct}%)`}
+            </span>
           </div>
           <p className="mt-0.5 text-xl font-extrabold text-slate-900">
             {formatIDR(debt.remaining_amount)}
@@ -111,8 +118,11 @@ export function InstallmentModal({
               style={{ width: `${progressPct}%` }}
             />
           </div>
-          <div className="mt-2 flex justify-between text-[11px] text-slate-500">
+          <div className="mt-2 flex flex-wrap justify-between gap-1 text-[11px] text-slate-500">
             <span>Awal: {formatIDR(debt.initial_amount)}</span>
+            {debt.monthly_installment && (
+              <span>Per bln: {formatIDR(debt.monthly_installment)}</span>
+            )}
             <span>Jatuh tempo: {formatShortDate(debt.due_date)}</span>
           </div>
         </div>
@@ -120,11 +130,29 @@ export function InstallmentModal({
         {debt.status !== "paid" ? (
           <form onSubmit={handleSubmit} className="space-y-3.5">
             <div>
-              <div className="mb-1 flex items-center justify-between">
+              <div className="mb-1 flex flex-wrap items-center justify-between gap-1">
                 <label className="text-xs font-semibold text-slate-700">
-                  Nominal Cicilan (Rp)
+                  Nominal Cicilan ke-{paidCount + 1} (Rp)
                 </label>
                 <div className="flex gap-1.5">
+                  {debt.monthly_installment && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAmountPaid(
+                          String(
+                            Math.min(
+                              debt.monthly_installment!,
+                              debt.remaining_amount
+                            )
+                          )
+                        )
+                      }
+                      className="rounded-md bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-700 hover:bg-sky-200"
+                    >
+                      1 Bln
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() =>
@@ -179,7 +207,7 @@ export function InstallmentModal({
                   type="text"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="cth. Transfer BCA"
+                  placeholder={`Cicilan ke-${paidCount + 1}`}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-emerald-500 focus:bg-white"
                 />
               </div>
@@ -231,7 +259,7 @@ export function InstallmentModal({
         ) : (
           <div className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-50 py-3 text-sm font-semibold text-emerald-700">
             <CheckCircle2 className="h-5 w-5" />
-            <span>Tagihan ini sudah LUNAS</span>
+            <span>Tagihan ini sudah LUNAS ({paidCount}x cicilan)</span>
           </div>
         )}
 
@@ -239,7 +267,10 @@ export function InstallmentModal({
         <div className="mt-5 border-t border-slate-100 pt-4">
           <div className="mb-2.5 flex items-center gap-1.5 text-xs font-bold text-slate-700">
             <History className="h-3.5 w-3.5 text-slate-400" />
-            <span>Riwayat Cicilan ({debt.debt_payments?.length || 0})</span>
+            <span>
+              Riwayat Cicilan ({paidCount}
+              {debt.total_installments ? ` / ${debt.total_installments}` : ""}x)
+            </span>
           </div>
           {!debt.debt_payments || debt.debt_payments.length === 0 ? (
             <p className="text-xs text-slate-400">
@@ -247,22 +278,38 @@ export function InstallmentModal({
             </p>
           ) : (
             <div className="space-y-2">
-              {debt.debt_payments.map((p) => (
+              {debt.debt_payments.map((p, idx) => (
                 <div
                   key={p.id}
                   className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs"
                 >
                   <div>
                     <p className="font-semibold text-slate-800">
+                      Cicilan #{debt.debt_payments!.length - idx} •{" "}
                       {formatShortDate(p.payment_date)}
                     </p>
                     {p.notes && (
                       <p className="text-[11px] text-slate-500">{p.notes}</p>
                     )}
                   </div>
-                  <span className="font-bold text-emerald-600">
-                    +{formatIDR(p.amount_paid)}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-emerald-600">
+                      +{formatIDR(p.amount_paid)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm("Hapus catatan cicilan ini?")) {
+                          onDeletePayment(debt.id, p.id);
+                        }
+                      }}
+                      title="Hapus cicilan"
+                      aria-label="Hapus cicilan"
+                      className="rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

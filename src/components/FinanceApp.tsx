@@ -14,6 +14,7 @@ import { AuthView } from "./AuthView";
 import { BottomNav, type NavTab } from "./BottomNav";
 import { DashboardView } from "./DashboardView";
 import { DebtsView } from "./DebtsView";
+import { EditDebtModal, type UpdateDebtInput } from "./EditDebtModal";
 import { InstallmentModal, type InstallmentInput } from "./InstallmentModal";
 import {
   QuickAddModal,
@@ -34,7 +35,11 @@ export function FinanceApp() {
   const [loadingData, setLoadingData] = useState(false);
 
   const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [quickAddTab, setQuickAddTab] = useState<"expense" | "income" | "debt">(
+    "expense"
+  );
   const [selectedDebt, setSelectedDebt] = useState<Debt | null>(null);
+  const [editingDebt, setEditingDebt] = useState<Debt | null>(null);
   const [webhookConfigured, setWebhookConfigured] = useState(false);
   const [syncingAll, setSyncingAll] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -219,6 +224,8 @@ export function FinanceApp() {
         person_name: input.person_name,
         initial_amount: input.initial_amount,
         remaining_amount: input.initial_amount,
+        total_installments: input.total_installments,
+        monthly_installment: input.monthly_installment,
         due_date: input.due_date,
         status: "unpaid",
         notes: input.notes,
@@ -236,6 +243,81 @@ export function FinanceApp() {
     setDebts((prev) => [created, ...prev]);
     showToast("Hutang/Piutang tersimpan!");
     await syncEntityToSheets("debt", created);
+  }
+
+  // Update (Edit) existing debt/receivable
+  async function handleUpdateDebt(input: UpdateDebtInput) {
+    const supabase = getSupabaseClient();
+    if (!supabase || !user) return;
+
+    const existing = debts.find((d) => d.id === input.id);
+    const totalPaid =
+      existing?.debt_payments?.reduce(
+        (sum, p) => sum + Number(p.amount_paid),
+        0
+      ) ?? 0;
+
+    const nextRemaining = Math.max(0, input.initial_amount - totalPaid);
+    const nextStatus =
+      nextRemaining <= 0 ? "paid" : totalPaid > 0 ? "partial" : "unpaid";
+
+    const { data, error } = await supabase
+      .from("debts")
+      .update({
+        type: input.type,
+        person_name: input.person_name,
+        initial_amount: input.initial_amount,
+        remaining_amount: nextRemaining,
+        total_installments: input.total_installments,
+        monthly_installment: input.monthly_installment,
+        due_date: input.due_date,
+        status: nextStatus,
+        notes: input.notes,
+        sync_status: "pending",
+      })
+      .eq("id", input.id)
+      .select("*, debt_payments(*)")
+      .single();
+
+    if (error || !data) {
+      showToast(error?.message || "Gagal memperbarui hutang/piutang.");
+      return;
+    }
+
+    const updated = data as Debt;
+    setDebts((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+    showToast("Data hutang/piutang diperbarui!");
+    await syncEntityToSheets("debt", updated);
+  }
+
+  // Delete single installment payment
+  async function handleDeleteDebtPayment(debtId: string, paymentId: string) {
+    const supabase = getSupabaseClient();
+    if (!supabase || !user) return;
+
+    const { error } = await supabase
+      .from("debt_payments")
+      .delete()
+      .eq("id", paymentId);
+
+    if (error) {
+      showToast(error.message);
+      return;
+    }
+
+    const { data: refreshed } = await supabase
+      .from("debts")
+      .select("*, debt_payments(*)")
+      .eq("id", debtId)
+      .single();
+
+    if (refreshed) {
+      const updated = refreshed as Debt;
+      setDebts((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+      setSelectedDebt(updated);
+      await syncEntityToSheets("debt", updated);
+    }
+    showToast("Riwayat cicilan dihapus.");
   }
 
   // Record debt installment (partial or full payment)
@@ -517,6 +599,11 @@ export function FinanceApp() {
               {activeTab === "debts" && (
                 <DebtsView
                   debts={debts}
+                  onAddDebt={() => {
+                    setQuickAddTab("debt");
+                    setQuickAddOpen(true);
+                  }}
+                  onEditDebt={(d) => setEditingDebt(d)}
                   onSelectDebtForPayment={(d) => setSelectedDebt(d)}
                   onDeleteDebt={handleDeleteDebt}
                 />
@@ -541,9 +628,20 @@ export function FinanceApp() {
       {/* Quick Add Modal */}
       <QuickAddModal
         open={quickAddOpen}
-        onClose={() => setQuickAddOpen(false)}
+        initialTab={quickAddTab}
+        onClose={() => {
+          setQuickAddOpen(false);
+          setQuickAddTab("expense");
+        }}
         onSaveTransaction={handleSaveTransaction}
         onSaveDebt={handleSaveDebt}
+      />
+
+      {/* Edit Debt Modal */}
+      <EditDebtModal
+        debt={editingDebt}
+        onClose={() => setEditingDebt(null)}
+        onSaveEdit={handleUpdateDebt}
       />
 
       {/* Installment Modal (Cicilan) */}
@@ -551,6 +649,7 @@ export function FinanceApp() {
         debt={selectedDebt}
         onClose={() => setSelectedDebt(null)}
         onSubmitPayment={handleRecordInstallment}
+        onDeletePayment={handleDeleteDebtPayment}
       />
     </div>
   );

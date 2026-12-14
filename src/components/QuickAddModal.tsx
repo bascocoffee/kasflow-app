@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import {
   ACCOUNT_LABELS,
@@ -25,12 +25,15 @@ export interface NewDebtInput {
   type: DebtType;
   person_name: string;
   initial_amount: number;
+  total_installments: number | null;
+  monthly_installment: number | null;
   due_date: string;
   notes: string;
 }
 
 interface QuickAddModalProps {
   open: boolean;
+  initialTab?: "expense" | "income" | "debt";
   onClose: () => void;
   onSaveTransaction: (input: NewTransactionInput) => Promise<void>;
   onSaveDebt: (input: NewDebtInput) => Promise<void>;
@@ -40,11 +43,12 @@ const QUICK_AMOUNTS = [10000, 50000, 100000, 500000];
 
 export function QuickAddModal({
   open,
+  initialTab = "expense",
   onClose,
   onSaveTransaction,
   onSaveDebt,
 }: QuickAddModalProps) {
-  const [tab, setTab] = useState<"expense" | "income" | "debt">("expense");
+  const [tab, setTab] = useState<"expense" | "income" | "debt">(initialTab);
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(getTodayISO());
   const [category, setCategory] = useState<string>(EXPENSE_CATEGORIES[0]);
@@ -54,13 +58,36 @@ export function QuickAddModal({
   // Debt-specific fields
   const [debtType, setDebtType] = useState<DebtType>("payable");
   const [personName, setPersonName] = useState("");
+  const [totalInstallments, setTotalInstallments] = useState("");
+  const [monthlyInstallment, setMonthlyInstallment] = useState("");
+  const [monthlyEditedManually, setMonthlyEditedManually] = useState(false);
   const [dueDate, setDueDate] = useState(() => {
     const d = new Date();
-    d.setDate(d.getDate() + 7);
+    d.setDate(d.getDate() + 30);
     return d.toISOString().slice(0, 10);
   });
 
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setTab(initialTab);
+      if (initialTab === "income") setCategory(INCOME_CATEGORIES[0]);
+      else if (initialTab === "expense") setCategory(EXPENSE_CATEGORIES[0]);
+    }
+  }, [open, initialTab]);
+
+  // Auto-hitung cicilan per bulan jika nominal & total cicilan diisi
+  useEffect(() => {
+    if (tab !== "debt" || monthlyEditedManually) return;
+    const amt = Number(amount.replace(/\D/g, ""));
+    const tenor = Number(totalInstallments.replace(/\D/g, ""));
+    if (amt > 0 && tenor > 0) {
+      setMonthlyInstallment(String(Math.ceil(amt / tenor)));
+    } else if (!tenor) {
+      setMonthlyInstallment("");
+    }
+  }, [amount, totalInstallments, tab, monthlyEditedManually]);
 
   if (!open) return null;
 
@@ -90,10 +117,14 @@ export function QuickAddModal({
     try {
       if (tab === "debt") {
         if (!personName.trim()) return;
+        const tenorNum = Number(totalInstallments.replace(/\D/g, ""));
+        const monthlyNum = Number(monthlyInstallment.replace(/\D/g, ""));
         await onSaveDebt({
           type: debtType,
           person_name: personName.trim(),
           initial_amount: numericAmount,
+          total_installments: tenorNum > 0 ? tenorNum : null,
+          monthly_installment: monthlyNum > 0 ? monthlyNum : null,
           due_date: dueDate,
           notes: notes.trim(),
         });
@@ -110,6 +141,9 @@ export function QuickAddModal({
       setAmount("");
       setNotes("");
       setPersonName("");
+      setTotalInstallments("");
+      setMonthlyInstallment("");
+      setMonthlyEditedManually(false);
       onClose();
     } finally {
       setSubmitting(false);
@@ -176,7 +210,7 @@ export function QuickAddModal({
           {/* Nominal Input */}
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-600">
-              Nominal (Rp)
+              {tab === "debt" ? "Total Nominal Hutang / Piutang (Rp)" : "Nominal (Rp)"}
             </label>
             <div className="relative">
               <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-base font-bold text-slate-400">
@@ -244,7 +278,7 @@ export function QuickAddModal({
                     required
                     value={personName}
                     onChange={(e) => setPersonName(e.target.value)}
-                    placeholder="cth. Budi / Supplier"
+                    placeholder="cth. Budi / Bank / Leasing"
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-emerald-500 focus:bg-white"
                   />
                 </div>
@@ -258,6 +292,45 @@ export function QuickAddModal({
                     value={dueDate}
                     onChange={(e) => setDueDate(e.target.value)}
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-emerald-500 focus:bg-white"
+                  />
+                </div>
+              </div>
+
+              {/* Total Cicilan (Tenor) & Cicilan per Bulan */}
+              <div className="grid grid-cols-2 gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3">
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                    Total Cicilan (Kali/Bulan)
+                  </label>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={360}
+                    value={totalInstallments}
+                    onChange={(e) => {
+                      setTotalInstallments(e.target.value);
+                      setMonthlyEditedManually(false);
+                    }}
+                    placeholder="cth. 12"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900 outline-none focus:border-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                    Cicilan / Bulan (Rp)
+                  </label>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    value={monthlyInstallment}
+                    onChange={(e) => {
+                      setMonthlyInstallment(e.target.value);
+                      setMonthlyEditedManually(true);
+                    }}
+                    placeholder="Otomatis / manual"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900 outline-none focus:border-emerald-500"
                   />
                 </div>
               </div>
