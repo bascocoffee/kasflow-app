@@ -470,6 +470,15 @@ export function FinanceApp() {
           </div>
         </header>
 
+        {/* Mobile Top Tab Navigation + Bottom-Left FAB */}
+        <BottomNav
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          onQuickAdd={() => setQuickAddOpen(true)}
+          pendingSyncCount={pendingSyncCount}
+          urgentDebtCount={urgentDebtCount}
+        />
+
         {/* Toast Notification */}
         {toast && (
           <div className="fixed left-1/2 top-16 z-50 w-[90%] max-w-[440px] -translate-x-1/2 rounded-2xl bg-slate-900 px-4 py-2.5 text-center text-xs font-semibold text-white shadow-xl lg:left-auto lg:right-8 lg:top-20 lg:translate-x-0 lg:w-auto lg:max-w-sm">
@@ -528,15 +537,6 @@ export function FinanceApp() {
           )}
         </main>
       </div>
-
-      {/* Mobile Bottom Tab Navigation + Center FAB */}
-      <BottomNav
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
-        onQuickAdd={() => setQuickAddOpen(true)}
-        pendingSyncCount={pendingSyncCount}
-        urgentDebtCount={urgentDebtCount}
-      />
 
       {/* Quick Add Modal */}
       <QuickAddModal

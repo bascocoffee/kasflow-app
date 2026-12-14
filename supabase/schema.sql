@@ -228,3 +228,14 @@ CREATE POLICY "Users can delete own debt payments"
       WHERE d.id = debt_payments.debt_id AND d.user_id = auth.uid()
     )
   );
+
+-- ============================================================================
+-- GRANT PRIVILEGES (Wajib agar role authenticated bisa akses tabel via RLS)
+-- ============================================================================
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.transactions TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.debts TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.debt_payments TO authenticated;
+
+-- Reload schema cache PostgREST Supabase
+NOTIFY pgrst, 'reload schema';
