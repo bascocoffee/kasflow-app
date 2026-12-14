@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { User } from "@supabase/supabase-js";
-import { Plus, RefreshCw, Wallet } from "lucide-react";
+import { LogOut, Plus, RefreshCw, Wallet } from "lucide-react";
 import {
   type Debt,
   type SyncStatus,
@@ -586,6 +586,21 @@ export function FinanceApp() {
             >
               <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
               <span>Catat Transaksi</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (window.confirm("Keluar dari akun ini?")) {
+                  handleSignOut();
+                }
+              }}
+              title="Keluar Akun"
+              aria-label="Keluar Akun"
+              className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-600 transition-colors hover:bg-rose-100 lg:px-3 lg:text-xs"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Keluar</span>
             </button>
           </div>
         </header>
