@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { LogOut, Plus, RefreshCw, Wallet } from "lucide-react";
 import {
+  EXPENSE_CATEGORIES,
+  INCOME_CATEGORIES,
   type Debt,
   type SyncStatus,
   type Transaction,
@@ -22,6 +24,7 @@ import {
 } from "./InstallmentModal";
 import {
   QuickAddModal,
+  type CategoryConfig,
   type NewDebtInput,
   type NewTransactionInput,
 } from "./QuickAddModal";
@@ -44,6 +47,10 @@ export function FinanceApp() {
   );
   const [selectedDebt, setSelectedDebt] = useState<Debt | null>(null);
   const [editingDebt, setEditingDebt] = useState<Debt | null>(null);
+  const [categoriesConfig, setCategoriesConfig] = useState<CategoryConfig>({
+    income: [...INCOME_CATEGORIES],
+    expense: [...EXPENSE_CATEGORIES],
+  });
   const [webhookConfigured, setWebhookConfigured] = useState(false);
   const [syncingAll, setSyncingAll] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -123,8 +130,65 @@ export function FinanceApp() {
   useEffect(() => {
     if (user) {
       loadData();
+      // Muat kategori kustom dari Supabase Auth user_metadata (atau fallback localStorage)
+      const metaCats = user.user_metadata?.custom_categories as
+        | Partial<CategoryConfig>
+        | undefined;
+      if (metaCats?.income?.length || metaCats?.expense?.length) {
+        setCategoriesConfig({
+          income:
+            metaCats.income && metaCats.income.length > 0
+              ? metaCats.income
+              : [...INCOME_CATEGORIES],
+          expense:
+            metaCats.expense && metaCats.expense.length > 0
+              ? metaCats.expense
+              : [...EXPENSE_CATEGORIES],
+        });
+      } else {
+        try {
+          const cached = localStorage.getItem(`kasflow_cats_${user.id}`);
+          if (cached) {
+            const parsed = JSON.parse(cached) as Partial<CategoryConfig>;
+            setCategoriesConfig({
+              income:
+                parsed.income && parsed.income.length > 0
+                  ? parsed.income
+                  : [...INCOME_CATEGORIES],
+              expense:
+                parsed.expense && parsed.expense.length > 0
+                  ? parsed.expense
+                  : [...EXPENSE_CATEGORIES],
+            });
+          }
+        } catch {
+          // ignore localStorage errors
+        }
+      }
     }
   }, [user, loadData]);
+
+  // Simpan kategori kustom ke state, localStorage, dan Supabase Auth user_metadata
+  async function handleUpdateCategories(next: CategoryConfig) {
+    setCategoriesConfig(next);
+    if (!user) return;
+    try {
+      localStorage.setItem(`kasflow_cats_${user.id}`, JSON.stringify(next));
+    } catch {
+      // ignore storage error
+    }
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      const { error } = await supabase.auth.updateUser({
+        data: { custom_categories: next },
+      });
+      if (error) {
+        showToast("Kategori tersimpan lokal (gagal sync akun).");
+        return;
+      }
+    }
+    showToast("Daftar kategori diperbarui!");
+  }
 
   // Helper: sync single transaction or debt to Google Sheets webhook
   const syncEntityToSheets = useCallback(
@@ -682,6 +746,8 @@ export function FinanceApp() {
       <QuickAddModal
         open={quickAddOpen}
         initialTab={quickAddTab}
+        categoriesConfig={categoriesConfig}
+        onUpdateCategories={handleUpdateCategories}
         onClose={() => {
           setQuickAddOpen(false);
           setQuickAddTab("expense");
