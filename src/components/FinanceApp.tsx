@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { LogOut, Plus, RefreshCw, Wallet } from "lucide-react";
 import {
+  DEBT_CATEGORIES,
   EXPENSE_CATEGORIES,
   INCOME_CATEGORIES,
   type Debt,
@@ -50,6 +51,7 @@ export function FinanceApp() {
   const [categoriesConfig, setCategoriesConfig] = useState<CategoryConfig>({
     income: [...INCOME_CATEGORIES],
     expense: [...EXPENSE_CATEGORIES],
+    debt: [...DEBT_CATEGORIES],
   });
   const [webhookConfigured, setWebhookConfigured] = useState(false);
   const [syncingAll, setSyncingAll] = useState(false);
@@ -134,7 +136,11 @@ export function FinanceApp() {
       const metaCats = user.user_metadata?.custom_categories as
         | Partial<CategoryConfig>
         | undefined;
-      if (metaCats?.income?.length || metaCats?.expense?.length) {
+      if (
+        metaCats?.income?.length ||
+        metaCats?.expense?.length ||
+        metaCats?.debt?.length
+      ) {
         setCategoriesConfig({
           income:
             metaCats.income && metaCats.income.length > 0
@@ -144,6 +150,10 @@ export function FinanceApp() {
             metaCats.expense && metaCats.expense.length > 0
               ? metaCats.expense
               : [...EXPENSE_CATEGORIES],
+          debt:
+            metaCats.debt && metaCats.debt.length > 0
+              ? metaCats.debt
+              : [...DEBT_CATEGORIES],
         });
       } else {
         try {
@@ -159,6 +169,10 @@ export function FinanceApp() {
                 parsed.expense && parsed.expense.length > 0
                   ? parsed.expense
                   : [...EXPENSE_CATEGORIES],
+              debt:
+                parsed.debt && parsed.debt.length > 0
+                  ? parsed.debt
+                  : [...DEBT_CATEGORIES],
             });
           }
         } catch {
@@ -289,6 +303,7 @@ export function FinanceApp() {
       .insert({
         user_id: user.id,
         type: input.type,
+        category: input.category,
         person_name: input.person_name,
         initial_amount: input.initial_amount,
         remaining_amount: input.initial_amount,
@@ -333,6 +348,7 @@ export function FinanceApp() {
       .from("debts")
       .update({
         type: input.type,
+        category: input.category,
         person_name: input.person_name,
         initial_amount: input.initial_amount,
         remaining_amount: nextRemaining,
@@ -716,6 +732,7 @@ export function FinanceApp() {
               {activeTab === "debts" && (
                 <DebtsView
                   debts={debts}
+                  debtCategories={categoriesConfig.debt}
                   onAddDebt={() => {
                     setQuickAddTab("debt");
                     setQuickAddOpen(true);
@@ -759,6 +776,7 @@ export function FinanceApp() {
       {/* Edit Debt Modal */}
       <EditDebtModal
         debt={editingDebt}
+        debtCategories={categoriesConfig.debt}
         onClose={() => setEditingDebt(null)}
         onSaveEdit={handleUpdateDebt}
       />

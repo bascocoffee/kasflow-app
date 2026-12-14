@@ -3,11 +3,13 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import type { Debt, DebtType } from "@/types/finance";
+import { DEBT_CATEGORIES } from "@/types/finance";
 import { formatIDR } from "@/lib/format";
 
 export interface UpdateDebtInput {
   id: string;
   type: DebtType;
+  category: string;
   person_name: string;
   initial_amount: number;
   total_installments: number | null;
@@ -18,16 +20,19 @@ export interface UpdateDebtInput {
 
 interface EditDebtModalProps {
   debt: Debt | null;
+  debtCategories: string[];
   onClose: () => void;
   onSaveEdit: (input: UpdateDebtInput) => Promise<void>;
 }
 
 export function EditDebtModal({
   debt,
+  debtCategories,
   onClose,
   onSaveEdit,
 }: EditDebtModalProps) {
   const [type, setType] = useState<DebtType>("payable");
+  const [category, setCategory] = useState<string>(DEBT_CATEGORIES[0]);
   const [personName, setPersonName] = useState("");
   const [initialAmount, setInitialAmount] = useState("");
   const [totalInstallments, setTotalInstallments] = useState("");
@@ -39,6 +44,7 @@ export function EditDebtModal({
   useEffect(() => {
     if (debt) {
       setType(debt.type);
+      setCategory(debt.category || "Pribadi");
       setPersonName(debt.person_name);
       setInitialAmount(String(debt.initial_amount));
       setTotalInstallments(
@@ -78,6 +84,7 @@ export function EditDebtModal({
       await onSaveEdit({
         id: debt.id,
         type,
+        category: category || "Pribadi",
         person_name: personName.trim(),
         initial_amount: amt,
         total_installments: tenorNum > 0 ? tenorNum : null,
@@ -137,6 +144,31 @@ export function EditDebtModal({
             >
               Piutang (Receivable)
             </button>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+              Kategori Hutang / Piutang
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {(debtCategories.includes(category)
+                ? debtCategories
+                : [...debtCategories, category]
+              ).map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setCategory(cat)}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-medium transition-colors ${
+                    category === cat
+                      ? "bg-slate-900 text-white"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">

@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS public.debts (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   type TEXT NOT NULL CHECK (type IN ('payable', 'receivable')), -- payable = hutang saya, receivable = piutang (orang berhutang ke saya)
+  category TEXT NOT NULL DEFAULT 'Pribadi',
   person_name TEXT NOT NULL,
   initial_amount NUMERIC(15, 2) NOT NULL CHECK (initial_amount > 0),
   remaining_amount NUMERIC(15, 2) NOT NULL CHECK (remaining_amount >= 0),

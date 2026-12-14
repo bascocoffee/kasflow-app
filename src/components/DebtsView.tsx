@@ -8,6 +8,7 @@ import {
   Pencil,
   Plus,
   Repeat,
+  Tag,
   Trash2,
 } from "lucide-react";
 import type { Debt } from "@/types/finance";
@@ -16,6 +17,7 @@ import { SyncBadge } from "./SyncBadge";
 
 interface DebtsViewProps {
   debts: Debt[];
+  debtCategories: string[];
   onAddDebt: () => void;
   onEditDebt: (debt: Debt) => void;
   onSelectDebtForPayment: (debt: Debt) => void;
@@ -24,6 +26,7 @@ interface DebtsViewProps {
 
 export function DebtsView({
   debts,
+  debtCategories,
   onAddDebt,
   onEditDebt,
   onSelectDebtForPayment,
@@ -32,13 +35,28 @@ export function DebtsView({
   const [activeTab, setActiveTab] = useState<"payable" | "receivable" | "paid">(
     "payable"
   );
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+
+  // Gabungkan kategori konfigurasi + kategori yang sudah ada di data hutang
+  const availableCategories = useMemo(() => {
+    const set = new Set<string>(debtCategories);
+    for (const d of debts) {
+      if (d.category) set.add(d.category);
+    }
+    return Array.from(set);
+  }, [debtCategories, debts]);
+
+  const categoryFilteredDebts = useMemo(() => {
+    if (categoryFilter === "all") return debts;
+    return debts.filter((d) => (d.category || "Pribadi") === categoryFilter);
+  }, [debts, categoryFilter]);
 
   const { totalPayable, totalReceivable, totalMonthlyPayable } = useMemo(() => {
     let payable = 0;
     let receivable = 0;
     let monthlyPayable = 0;
 
-    for (const d of debts) {
+    for (const d of categoryFilteredDebts) {
       if (d.status === "paid") continue;
       if (d.type === "payable") {
         payable += Number(d.remaining_amount);
@@ -54,16 +72,16 @@ export function DebtsView({
       totalReceivable: receivable,
       totalMonthlyPayable: monthlyPayable,
     };
-  }, [debts]);
+  }, [categoryFilteredDebts]);
 
   const filtered = useMemo(() => {
-    return debts
+    return categoryFilteredDebts
       .filter((d) => {
         if (activeTab === "paid") return d.status === "paid";
         return d.type === activeTab && d.status !== "paid";
       })
       .sort((a, b) => a.due_date.localeCompare(b.due_date));
-  }, [debts, activeTab]);
+  }, [categoryFilteredDebts, activeTab]);
 
   return (
     <div className="space-y-4 pb-24 lg:pb-8">
@@ -71,7 +89,8 @@ export function DebtsView({
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:gap-4">
         <div className="rounded-2xl border border-rose-200/70 bg-rose-50/70 p-3.5 lg:p-5">
           <p className="text-[11px] font-semibold text-rose-700 lg:text-xs">
-            Total Sisa Hutang Saya
+            Total Sisa Hutang{" "}
+            {categoryFilter !== "all" ? `(${categoryFilter})` : "Saya"}
           </p>
           <p className="mt-1 text-base font-extrabold text-rose-900 lg:text-2xl">
             {formatIDR(totalPayable)}
@@ -79,7 +98,8 @@ export function DebtsView({
         </div>
         <div className="rounded-2xl border border-emerald-200/70 bg-emerald-50/70 p-3.5 lg:p-5">
           <p className="text-[11px] font-semibold text-emerald-700 lg:text-xs">
-            Total Sisa Piutang
+            Total Sisa Piutang{" "}
+            {categoryFilter !== "all" ? `(${categoryFilter})` : ""}
           </p>
           <p className="mt-1 text-base font-extrabold text-emerald-900 lg:text-2xl">
             {formatIDR(totalReceivable)}
@@ -87,12 +107,43 @@ export function DebtsView({
         </div>
         <div className="col-span-2 rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-2xs md:col-span-1 lg:p-5">
           <p className="text-[11px] font-semibold text-slate-500 lg:text-xs">
-            Estimasi Cicilan Hutang / Bulan
+            Estimasi Cicilan / Bulan{" "}
+            {categoryFilter !== "all" ? `(${categoryFilter})` : ""}
           </p>
           <p className="mt-1 text-base font-extrabold text-slate-900 lg:text-2xl">
             {formatIDR(totalMonthlyPayable)}
           </p>
         </div>
+      </div>
+
+      {/* Category Filter Pills (Semua, Pribadi, Cafe, dll) */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setCategoryFilter("all")}
+          className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+            categoryFilter === "all"
+              ? "bg-slate-900 text-white shadow-2xs"
+              : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          <span>Semua Kategori</span>
+        </button>
+        {availableCategories.map((cat) => (
+          <button
+            key={cat}
+            type="button"
+            onClick={() => setCategoryFilter(cat)}
+            className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+              categoryFilter === cat
+                ? "bg-emerald-600 text-white shadow-2xs"
+                : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            <Tag className="h-3 w-3" />
+            <span>{cat}</span>
+          </button>
+        ))}
       </div>
 
       {/* Tabs + Tambah Button */}
@@ -181,6 +232,10 @@ export function DebtsView({
                         <h3 className="truncate text-sm font-bold text-slate-900">
                           {debt.person_name}
                         </h3>
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700 border border-slate-200/80">
+                          <Tag className="h-2.5 w-2.5 text-slate-500" />
+                          {debt.category || "Pribadi"}
+                        </span>
                         <SyncBadge status={debt.sync_status} compact />
                       </div>
                       {debt.notes && (

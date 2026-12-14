@@ -97,6 +97,7 @@ export function exportReportToExcel(
   const debtData = debts.map((d) => ({
     ID: d.id,
     Tipe: d.type === "payable" ? "Hutang Saya" : "Piutang",
+    Kategori: d.category || "Pribadi",
     "Nama Pihak": d.person_name,
     "Nominal Awal (Rp)": Number(d.initial_amount),
     "Sisa (Rp)": Number(d.remaining_amount),

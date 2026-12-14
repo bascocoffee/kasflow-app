@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Check, Pencil, Plus, RotateCcw, X } from "lucide-react";
 import {
   ACCOUNT_LABELS,
+  DEBT_CATEGORIES,
   EXPENSE_CATEGORIES,
   INCOME_CATEGORIES,
   type AccountType,
@@ -23,6 +24,7 @@ export interface NewTransactionInput {
 
 export interface NewDebtInput {
   type: DebtType;
+  category: string;
   person_name: string;
   initial_amount: number;
   total_installments: number | null;
@@ -34,6 +36,7 @@ export interface NewDebtInput {
 export interface CategoryConfig {
   income: string[];
   expense: string[];
+  debt: string[];
 }
 
 interface QuickAddModalProps {
@@ -75,6 +78,9 @@ export function QuickAddModal({
 
   // Debt-specific fields
   const [debtType, setDebtType] = useState<DebtType>("payable");
+  const [debtCategory, setDebtCategory] = useState<string>(
+    categoriesConfig.debt[0] || DEBT_CATEGORIES[0]
+  );
   const [personName, setPersonName] = useState("");
   const [totalInstallments, setTotalInstallments] = useState("");
   const [monthlyInstallment, setMonthlyInstallment] = useState("");
@@ -94,6 +100,8 @@ export function QuickAddModal({
         setCategory(categoriesConfig.income[0] || INCOME_CATEGORIES[0]);
       } else if (initialTab === "expense") {
         setCategory(categoriesConfig.expense[0] || EXPENSE_CATEGORIES[0]);
+      } else {
+        setDebtCategory(categoriesConfig.debt[0] || DEBT_CATEGORIES[0]);
       }
       setManagingCategories(false);
       setAddingCategory(false);
@@ -115,9 +123,13 @@ export function QuickAddModal({
 
   if (!open) return null;
 
-  const activeType: "income" | "expense" =
-    tab === "income" ? "income" : "expense";
+  const activeType: "income" | "expense" | "debt" = tab;
   const categories = categoriesConfig[activeType];
+  const selectedCategory = tab === "debt" ? debtCategory : category;
+  const setSelectedCategory = (val: string) => {
+    if (tab === "debt") setDebtCategory(val);
+    else setCategory(val);
+  };
 
   function handleTabSwitch(nextTab: "expense" | "income" | "debt") {
     setTab(nextTab);
@@ -128,16 +140,16 @@ export function QuickAddModal({
       setCategory(categoriesConfig.income[0] || INCOME_CATEGORIES[0]);
     } else if (nextTab === "expense") {
       setCategory(categoriesConfig.expense[0] || EXPENSE_CATEGORIES[0]);
+    } else {
+      setDebtCategory(categoriesConfig.debt[0] || DEBT_CATEGORIES[0]);
     }
   }
 
   async function handleAddCategory() {
     const trimmed = newCategoryName.trim();
     if (!trimmed) return;
-    if (
-      categories.some((c) => c.toLowerCase() === trimmed.toLowerCase())
-    ) {
-      setCategory(
+    if (categories.some((c) => c.toLowerCase() === trimmed.toLowerCase())) {
+      setSelectedCategory(
         categories.find((c) => c.toLowerCase() === trimmed.toLowerCase()) ||
           trimmed
       );
@@ -150,7 +162,7 @@ export function QuickAddModal({
       ...categoriesConfig,
       [activeType]: updatedList,
     });
-    setCategory(trimmed);
+    setSelectedCategory(trimmed);
     setNewCategoryName("");
     setAddingCategory(false);
   }
@@ -167,8 +179,8 @@ export function QuickAddModal({
       ...categoriesConfig,
       [activeType]: updatedList,
     });
-    if (category === oldName) {
-      setCategory(trimmed);
+    if (selectedCategory === oldName) {
+      setSelectedCategory(trimmed);
     }
     setEditingCatIndex(null);
   }
@@ -181,8 +193,8 @@ export function QuickAddModal({
       ...categoriesConfig,
       [activeType]: updatedList,
     });
-    if (category === removed) {
-      setCategory(updatedList[0]);
+    if (selectedCategory === removed) {
+      setSelectedCategory(updatedList[0]);
     }
   }
 
@@ -190,12 +202,14 @@ export function QuickAddModal({
     const defaults =
       activeType === "income"
         ? [...INCOME_CATEGORIES]
-        : [...EXPENSE_CATEGORIES];
+        : activeType === "expense"
+        ? [...EXPENSE_CATEGORIES]
+        : [...DEBT_CATEGORIES];
     await onUpdateCategories({
       ...categoriesConfig,
       [activeType]: defaults,
     });
-    setCategory(defaults[0]);
+    setSelectedCategory(defaults[0]);
     setEditingCatIndex(null);
   }
 
@@ -217,6 +231,7 @@ export function QuickAddModal({
         const monthlyNum = Number(monthlyInstallment.replace(/\D/g, ""));
         await onSaveDebt({
           type: debtType,
+          category: debtCategory || "Pribadi",
           person_name: personName.trim(),
           initial_amount: numericAmount,
           total_installments: tenorNum > 0 ? tenorNum : null,
@@ -362,6 +377,168 @@ export function QuickAddModal({
                 >
                   Piutang (Receivable)
                 </button>
+              </div>
+
+              {/* Kategori Hutang / Piutang (Pribadi, Cafe, Bisnis, dll) */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label className="text-xs font-semibold text-slate-600">
+                    Kategori Hutang / Piutang
+                  </label>
+                  <div className="flex items-center gap-2">
+                    {managingCategories && (
+                      <button
+                        type="button"
+                        onClick={handleResetCategories}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-800"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        <span>Reset</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setManagingCategories((v) => !v);
+                        setEditingCatIndex(null);
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                        managingCategories
+                          ? "bg-emerald-100 text-emerald-700"
+                          : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                      }`}
+                    >
+                      <Pencil className="h-3 w-3" />
+                      <span>{managingCategories ? "Selesai" : "Edit"}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {categories.map((cat, idx) =>
+                    editingCatIndex === idx ? (
+                      <div
+                        key={`debt-edit-${idx}`}
+                        className="inline-flex items-center gap-1 rounded-xl border border-emerald-400 bg-white px-2 py-1"
+                      >
+                        <input
+                          type="text"
+                          autoFocus
+                          value={editingCatValue}
+                          onChange={(e) => setEditingCatValue(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              handleSaveRenameCategory(idx);
+                            } else if (e.key === "Escape") {
+                              setEditingCatIndex(null);
+                            }
+                          }}
+                          className="w-28 text-xs font-medium text-slate-900 outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleSaveRenameCategory(idx)}
+                          className="rounded-md bg-emerald-600 p-1 text-white hover:bg-emerald-700"
+                          aria-label="Simpan nama kategori"
+                        >
+                          <Check className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ) : managingCategories ? (
+                      <div
+                        key={cat}
+                        className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700"
+                      >
+                        <span>{cat}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingCatIndex(idx);
+                            setEditingCatValue(cat);
+                          }}
+                          aria-label={`Edit ${cat}`}
+                          className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-800"
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                        {categories.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCategory(idx)}
+                            aria-label={`Hapus ${cat}`}
+                            className="rounded p-0.5 text-slate-400 hover:bg-rose-100 hover:text-rose-600"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setDebtCategory(cat)}
+                        className={`rounded-xl px-3 py-1.5 text-xs font-medium transition-colors ${
+                          debtCategory === cat
+                            ? "bg-slate-900 text-white"
+                            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    )
+                  )}
+
+                  {!addingCategory && (
+                    <button
+                      type="button"
+                      onClick={() => setAddingCategory(true)}
+                      className="inline-flex items-center gap-1 rounded-xl border border-dashed border-emerald-400 bg-emerald-50/70 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                    >
+                      <Plus className="h-3 w-3" />
+                      <span>Tambah</span>
+                    </button>
+                  )}
+                </div>
+
+                {addingCategory && (
+                  <div className="mt-2 flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      autoFocus
+                      value={newCategoryName}
+                      onChange={(e) => setNewCategoryName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleAddCategory();
+                        } else if (e.key === "Escape") {
+                          setAddingCategory(false);
+                          setNewCategoryName("");
+                        }
+                      }}
+                      placeholder="cth. Cafe, Pribadi, Operasional..."
+                      className="flex-1 rounded-xl border border-emerald-300 bg-white px-3 py-1.5 text-xs text-slate-900 outline-none focus:border-emerald-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddCategory}
+                      className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+                    >
+                      Simpan
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAddingCategory(false);
+                        setNewCategoryName("");
+                      }}
+                      className="rounded-xl bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-200"
+                    >
+                      Batal
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">

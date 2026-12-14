@@ -35,6 +35,7 @@ const TX_HEADERS = [
 const DEBT_HEADERS = [
   "ID",
   "Tipe",
+  "Kategori",
   "Nama Pihak",
   "Nominal Awal (Rp)",
   "Sisa (Rp)",
@@ -120,6 +121,7 @@ function formatDebtRow(debt, syncedAt) {
   return [
     debt.id,
     debt.type === "payable" ? "Hutang Saya" : "Piutang",
+    debt.category || "Pribadi",
     debt.person_name,
     Number(debt.initial_amount),
     Number(debt.remaining_amount),

@@ -31,6 +31,7 @@ export interface Debt {
   id: string;
   user_id: string;
   type: DebtType;
+  category?: string | null;
   person_name: string;
   initial_amount: number;
   remaining_amount: number;
@@ -63,6 +64,16 @@ export const EXPENSE_CATEGORIES = [
   "Kesehatan",
   "Hiburan",
   "Bayar Hutang",
+  "Lainnya",
+] as const;
+
+export const DEBT_CATEGORIES = [
+  "Pribadi",
+  "Cafe",
+  "Bisnis",
+  "Keluarga",
+  "Bank / Leasing",
+  "Supplier",
   "Lainnya",
 ] as const;
 
