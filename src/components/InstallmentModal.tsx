@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { CheckCircle2, History, Trash2, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Check, CheckCircle2, History, Pencil, Trash2, X } from "lucide-react";
 import {
   ACCOUNT_LABELS,
   type AccountType,
@@ -18,10 +18,19 @@ export interface InstallmentInput {
   account: AccountType;
 }
 
+export interface UpdateInstallmentInput {
+  debt_id: string;
+  payment_id: string;
+  amount_paid: number;
+  payment_date: string;
+  notes: string;
+}
+
 interface InstallmentModalProps {
   debt: Debt | null;
   onClose: () => void;
   onSubmitPayment: (input: InstallmentInput) => Promise<void>;
+  onUpdatePayment: (input: UpdateInstallmentInput) => Promise<void>;
   onDeletePayment: (debtId: string, paymentId: string) => Promise<void>;
 }
 
@@ -29,6 +38,7 @@ export function InstallmentModal({
   debt,
   onClose,
   onSubmitPayment,
+  onUpdatePayment,
   onDeletePayment,
 }: InstallmentModalProps) {
   const [amountPaid, setAmountPaid] = useState("");
@@ -37,6 +47,24 @@ export function InstallmentModal({
   const [recordInCashflow, setRecordInCashflow] = useState(true);
   const [account, setAccount] = useState<AccountType>("bank");
   const [submitting, setSubmitting] = useState(false);
+
+  // Inline edit state untuk riwayat cicilan
+  const [editingPaymentId, setEditingPaymentId] = useState<string | null>(null);
+  const [editAmount, setEditAmount] = useState("");
+  const [editDate, setEditDate] = useState("");
+  const [editNotes, setEditNotes] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  // Urutkan riwayat kronologis agar Cicilan #1 = paling awal, lalu tampilkan terbaru di atas
+  const orderedPayments = useMemo(() => {
+    const list = [...(debt?.debt_payments || [])];
+    list.sort((a, b) => {
+      const cmp = a.payment_date.localeCompare(b.payment_date);
+      if (cmp !== 0) return cmp;
+      return a.created_at.localeCompare(b.created_at);
+    });
+    return list.map((p, idx) => ({ ...p, sequence: idx + 1 })).reverse();
+  }, [debt?.debt_payments]);
 
   if (!debt) return null;
 
@@ -69,6 +97,39 @@ export function InstallmentModal({
       onClose();
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  function startEditPayment(p: {
+    id: string;
+    amount_paid: number;
+    payment_date: string;
+    notes: string;
+  }) {
+    setEditingPaymentId(p.id);
+    setEditAmount(String(p.amount_paid));
+    setEditDate(p.payment_date);
+    setEditNotes(p.notes || "");
+  }
+
+  async function handleSaveEditPayment(e: React.FormEvent) {
+    e.preventDefault();
+    if (!debt || !editingPaymentId) return;
+    const val = Number(editAmount.replace(/\D/g, ""));
+    if (!val || val <= 0) return;
+
+    setSavingEdit(true);
+    try {
+      await onUpdatePayment({
+        debt_id: debt.id,
+        payment_id: editingPaymentId,
+        amount_paid: val,
+        payment_date: editDate,
+        notes: editNotes.trim(),
+      });
+      setEditingPaymentId(null);
+    } finally {
+      setSavingEdit(false);
     }
   }
 
@@ -272,46 +333,138 @@ export function InstallmentModal({
               {debt.total_installments ? ` / ${debt.total_installments}` : ""}x)
             </span>
           </div>
-          {!debt.debt_payments || debt.debt_payments.length === 0 ? (
+          {orderedPayments.length === 0 ? (
             <p className="text-xs text-slate-400">
               Belum ada pembayaran cicilan tercatat.
             </p>
           ) : (
             <div className="space-y-2">
-              {debt.debt_payments.map((p, idx) => (
-                <div
-                  key={p.id}
-                  className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs"
-                >
-                  <div>
-                    <p className="font-semibold text-slate-800">
-                      Cicilan #{debt.debt_payments!.length - idx} •{" "}
-                      {formatShortDate(p.payment_date)}
-                    </p>
-                    {p.notes && (
-                      <p className="text-[11px] text-slate-500">{p.notes}</p>
-                    )}
+              {orderedPayments.map((p) =>
+                editingPaymentId === p.id ? (
+                  <form
+                    key={p.id}
+                    onSubmit={handleSaveEditPayment}
+                    className="space-y-2 rounded-xl border border-emerald-300 bg-emerald-50/40 p-3 text-xs"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-slate-800">
+                        Edit Cicilan #{p.sequence}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setEditingPaymentId(null)}
+                        className="text-slate-400 hover:text-slate-600"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="mb-0.5 block text-[10px] font-semibold text-slate-600">
+                          Nominal (Rp)
+                        </label>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          required
+                          min={1}
+                          value={editAmount}
+                          onChange={(e) => setEditAmount(e.target.value)}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900 outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-0.5 block text-[10px] font-semibold text-slate-600">
+                          Tanggal Bayar
+                        </label>
+                        <input
+                          type="date"
+                          required
+                          value={editDate}
+                          onChange={(e) => setEditDate(e.target.value)}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="mb-0.5 block text-[10px] font-semibold text-slate-600">
+                        Catatan
+                      </label>
+                      <input
+                        type="text"
+                        value={editNotes}
+                        onChange={(e) => setEditNotes(e.target.value)}
+                        placeholder="Catatan cicilan..."
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-emerald-500"
+                      />
+                    </div>
+
+                    <div className="flex justify-end gap-1.5 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setEditingPaymentId(null)}
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+                      >
+                        Batal
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={savingEdit}
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+                      >
+                        <Check className="h-3 w-3" />
+                        <span>{savingEdit ? "Menyimpan..." : "Simpan"}</span>
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div
+                    key={p.id}
+                    className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0 pr-2">
+                      <p className="font-semibold text-slate-800">
+                        Cicilan #{p.sequence} •{" "}
+                        {formatShortDate(p.payment_date)}
+                      </p>
+                      {p.notes && (
+                        <p className="truncate text-[11px] text-slate-500">
+                          {p.notes}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <span className="mr-1 font-bold text-emerald-600">
+                        +{formatIDR(p.amount_paid)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => startEditPayment(p)}
+                        title="Edit cicilan"
+                        aria-label="Edit cicilan"
+                        className="rounded-md p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-800"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (window.confirm("Hapus catatan cicilan ini?")) {
+                            onDeletePayment(debt.id, p.id);
+                          }
+                        }}
+                        title="Hapus cicilan"
+                        aria-label="Hapus cicilan"
+                        className="rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-emerald-600">
-                      +{formatIDR(p.amount_paid)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (window.confirm("Hapus catatan cicilan ini?")) {
-                          onDeletePayment(debt.id, p.id);
-                        }
-                      }}
-                      title="Hapus cicilan"
-                      aria-label="Hapus cicilan"
-                      className="rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                )
+              )}
             </div>
           )}
         </div>

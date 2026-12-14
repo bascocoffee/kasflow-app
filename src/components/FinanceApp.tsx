@@ -15,7 +15,11 @@ import { BottomNav, type NavTab } from "./BottomNav";
 import { DashboardView } from "./DashboardView";
 import { DebtsView } from "./DebtsView";
 import { EditDebtModal, type UpdateDebtInput } from "./EditDebtModal";
-import { InstallmentModal, type InstallmentInput } from "./InstallmentModal";
+import {
+  InstallmentModal,
+  type InstallmentInput,
+  type UpdateInstallmentInput,
+} from "./InstallmentModal";
 import {
   QuickAddModal,
   type NewDebtInput,
@@ -288,6 +292,40 @@ export function FinanceApp() {
     setDebts((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
     showToast("Data hutang/piutang diperbarui!");
     await syncEntityToSheets("debt", updated);
+  }
+
+  // Update (Edit) single installment payment
+  async function handleUpdateDebtPayment(input: UpdateInstallmentInput) {
+    const supabase = getSupabaseClient();
+    if (!supabase || !user) return;
+
+    const { error } = await supabase
+      .from("debt_payments")
+      .update({
+        amount_paid: input.amount_paid,
+        payment_date: input.payment_date,
+        notes: input.notes,
+      })
+      .eq("id", input.payment_id);
+
+    if (error) {
+      showToast(error.message);
+      return;
+    }
+
+    const { data: refreshed } = await supabase
+      .from("debts")
+      .select("*, debt_payments(*)")
+      .eq("id", input.debt_id)
+      .single();
+
+    if (refreshed) {
+      const updated = refreshed as Debt;
+      setDebts((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+      setSelectedDebt(updated);
+      await syncEntityToSheets("debt", updated);
+    }
+    showToast("Riwayat cicilan diperbarui!");
   }
 
   // Delete single installment payment
@@ -649,6 +687,7 @@ export function FinanceApp() {
         debt={selectedDebt}
         onClose={() => setSelectedDebt(null)}
         onSubmitPayment={handleRecordInstallment}
+        onUpdatePayment={handleUpdateDebtPayment}
         onDeletePayment={handleDeleteDebtPayment}
       />
     </div>
